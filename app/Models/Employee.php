@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Support\ShiftSchedule;
+use App\Support\ShiftSchedule as ShiftScheduleHelper;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -47,9 +47,9 @@ class Employee extends Model
      * Detail jam shift pegawai ini (mulai, selesai, jendela absen masuk
      * & pulang, batas terlambat) — dihitung dari config/attendance.php.
      */
-    public function shiftDefinition(): array
+    public function shiftDefinition(?string $date = null): array
     {
-        return ShiftSchedule::definition($this->shift);
+        return ShiftScheduleHelper::definitionForEmployee($this, $date);
     }
 
     /**
@@ -57,9 +57,9 @@ class Employee extends Model
      * 23:00 - 07:00). Kalau ya, jendela absen pulangnya jatuh pada
      * tanggal setelah tanggal absen masuknya.
      */
-    public function hasOvernightShift(): bool
+    public function hasOvernightShift(?string $date = null): bool
     {
-        return $this->shiftDefinition()['overnight'] ?? false;
+        return $this->shiftDefinition($date)['overnight'] ?? false;
     }
 
     /**
@@ -82,10 +82,12 @@ class Employee extends Model
             return $today;
         }
 
-        if ($this->hasOvernightShift()) {
+        $yesterday = now()->copy()->subDay()->toDateString();
+        if ($this->hasOvernightShift($yesterday)) {
             return $this->attendances()
-                ->whereDate('attendance_date', now()->copy()->subDay()->toDateString())
+                ->whereDate('attendance_date', $yesterday)
                 ->whereNull('check_out_at')
+                ->whereNotNull('check_in_at')
                 ->first();
         }
 
@@ -95,5 +97,53 @@ class Employee extends Model
     public function attendanceRequests(): HasMany
     {
         return $this->hasMany(AttendanceRequest::class);
+    }
+
+    public function shiftSchedules(): HasMany
+    {
+        return $this->hasMany(ShiftSchedule::class);
+    }
+
+    public function shiftRequests(): HasMany
+    {
+        return $this->hasMany(ShiftRequest::class);
+    }
+
+    public function leaveBalances(): HasMany
+    {
+        return $this->hasMany(LeaveBalance::class);
+    }
+
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(LeaveRequest::class);
+    }
+
+    /**
+     * Ambil jadwal shift yang ditetapkan pada tanggal tertentu (bila ada).
+     */
+    public function scheduleForDate(?string $date = null): ?ShiftSchedule
+    {
+        $targetDate = $date ?? now()->toDateString();
+
+        return $this->shiftSchedules()
+            ->with('shift')
+            ->whereDate('schedule_date', $targetDate)
+            ->first();
+    }
+
+    /**
+     * Cek apakah pegawai memiliki cuti yang disetujui pada tanggal tertentu.
+     */
+    public function activeLeaveOn(?string $date = null): ?LeaveRequest
+    {
+        $targetDate = $date ?? now()->toDateString();
+
+        return $this->leaveRequests()
+            ->with('leaveType')
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $targetDate)
+            ->whereDate('end_date', '>=', $targetDate)
+            ->first();
     }
 }

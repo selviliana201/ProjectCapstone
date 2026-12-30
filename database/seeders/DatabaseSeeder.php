@@ -21,5 +21,6 @@ class DatabaseSeeder extends Seeder
         $this->call(OfficeLocationSeeder::class);
         $this->call(SettingSeeder::class);
         $this->call(AttendanceSeeder::class);
+        $this->call(ShiftAndLeaveSeeder::class);
     }
 }

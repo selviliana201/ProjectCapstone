@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\Shift;
+use App\Models\ShiftSchedule;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -31,18 +33,28 @@ class ReportController extends Controller
         $summary = [
             'hadir' => $attendances->whereIn('status', ['hadir', 'alternatif'])->count(),
             'terlambat' => $attendances->where('status', 'terlambat')->count(),
+            'cuti' => $attendances->where('status', 'cuti')->count(),
             'tidak_hadir' => $attendances->where('status', 'tidak_hadir')->count(),
             'total' => $attendances->count(),
         ];
 
-        $records = $attendances->map(function (Attendance $a) {
+        $scheduledShifts = ShiftSchedule::with('shift:id,name')
+            ->whereBetween('schedule_date', [$start->toDateString(), $end->toDateString()])
+            ->whereIn('employee_id', $attendances->pluck('employee_id')->unique())
+            ->get()
+            ->keyBy(fn (ShiftSchedule $s) => $s->employee_id.'_'.$s->schedule_date->toDateString());
+
+        $records = $attendances->map(function (Attendance $a) use ($scheduledShifts) {
+            $scheduleKey = $a->employee_id.'_'.$a->attendance_date->toDateString();
+            $actualShift = $scheduledShifts->get($scheduleKey)?->shift?->name ?? ($a->employee->shift ?? '-');
+
             return [
                 'id' => $a->id,
                 'date' => $a->attendance_date->translatedFormat('d F Y'),
                 'nip' => $a->employee->nip ?? '-',
                 'name' => $a->employee->name ?? '-',
                 'department' => $a->employee->department ?? '-',
-                'shift' => $a->employee->shift ?? '-',
+                'shift' => $actualShift,
                 'checkIn' => $a->check_in_at ? $a->check_in_at->format('H:i') : '-',
                 'checkOut' => $a->check_out_at ? $a->check_out_at->format('H:i') : '-',
                 'method' => match ($a->check_in_method) {
@@ -55,6 +67,7 @@ class ReportController extends Controller
                     'hadir' => 'Hadir',
                     'terlambat' => 'Terlambat',
                     'alternatif' => 'Alternatif',
+                    'cuti' => 'Cuti',
                     default => 'Tidak Hadir',
                 },
             ];
@@ -64,6 +77,7 @@ class ReportController extends Controller
             'summary' => $summary,
             'records' => $records,
             'departments' => Employee::select('department')->distinct()->pluck('department'),
+            'shiftOptions' => Shift::orderBy('start_time')->pluck('name'),
             'filters' => [
                 'period' => $request->get('period', 'harian'),
                 'start' => $start->toDateString(),
@@ -136,6 +150,7 @@ class ReportController extends Controller
         $summary = [
             'hadir' => $attendances->whereIn('status', ['hadir', 'alternatif'])->count(),
             'terlambat' => $attendances->where('status', 'terlambat')->count(),
+            'cuti' => $attendances->where('status', 'cuti')->count(),
             'tidak_hadir' => $attendances->where('status', 'tidak_hadir')->count(),
             'total' => $attendances->count(),
         ];

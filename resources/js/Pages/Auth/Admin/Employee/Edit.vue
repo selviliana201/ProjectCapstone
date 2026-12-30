@@ -579,7 +579,7 @@ const submit = () => {
                     <div>
 
                         <label class="block font-medium text-slate-700 mb-2">
-                            Shift
+                            Shift Default
                         </label>
 
                         <select
@@ -603,6 +603,10 @@ const submit = () => {
                             </option>
 
                         </select>
+
+                        <p class="text-xs text-slate-400 mt-1.5">
+                            Dipakai sebagai shift cadangan bila jadwal harian belum ditetapkan di menu Jadwal Shift.
+                        </p>
 
                         <p
                             v-if="form.shift && shiftOptions[form.shift]"

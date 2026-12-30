@@ -19,7 +19,7 @@ const props = defineProps({
     },
     summary: {
         type: Object,
-        default: () => ({ hadir: 0, terlambat: 0, izin: 0, tidak_hadir: 0 }),
+        default: () => ({ hadir: 0, terlambat: 0, izin: 0, cuti: 0, tidak_hadir: 0 }),
     },
     periode: {
         type: Object,
@@ -59,7 +59,7 @@ const rows = computed(() =>
 
 const totalHari = computed(() => {
     const s = props.summary
-    return s.hadir + s.terlambat + s.izin + s.tidak_hadir
+    return s.hadir + s.terlambat + s.izin + (s.cuti || 0) + s.tidak_hadir
 })
 
 function pergiKeBulan(periodeString) {
@@ -133,6 +133,12 @@ function pergiKeBulan(periodeString) {
                 </div>
 
                 <div class="summary-card">
+                    <span>Cuti</span>
+                    <strong>{{ summary.cuti ?? 0 }} Hari</strong>
+                    <small>Cuti disetujui</small>
+                </div>
+
+                <div class="summary-card">
                     <span>Tidak Hadir</span>
                     <strong>{{ summary.tidak_hadir }} Hari</strong>
                     <small>Tanpa keterangan</small>
@@ -197,6 +203,14 @@ function pergiKeBulan(periodeString) {
                                     >
                                         <ExclamationTriangleIcon />
                                         Terlambat
+                                    </span>
+
+                                    <span
+                                        v-else-if="item.status === 'cuti'"
+                                        class="status cuti"
+                                    >
+                                        <CalendarDaysIcon />
+                                        Cuti
                                     </span>
 
                                     <span v-else class="status izin">
@@ -306,7 +320,7 @@ function pergiKeBulan(periodeString) {
 
 .summary-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 15px;
     margin-bottom: 20px;
 }
@@ -449,6 +463,11 @@ td span:not(.method):not(.status) {
 .status.late {
     background: #fff0bd;
     color: #c58b00;
+}
+
+.status.cuti {
+    background: #e0f2fe;
+    color: #0369a1;
 }
 
 .status.izin {

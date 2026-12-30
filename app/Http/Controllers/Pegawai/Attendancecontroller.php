@@ -176,8 +176,16 @@ class AttendanceController extends Controller
             \Illuminate\Support\Facades\Cache::forget('otp_' . $employee->id);
         }
 
-        // Jendela absen masuk mengikuti shift pegawai ini, bukan jam kantor
-        // umum -> shift Pagi/Siang/Malam masing-masing punya jamnya sendiri.
+        // Cek apakah pegawai sedang dalam status cuti yang disetujui hari ini (KF-08)
+        $activeLeave = $employee->activeLeaveOn(now()->toDateString());
+        if ($activeLeave) {
+            $leaveName = $activeLeave->leaveType?->name ?? 'Cuti';
+            return response()->json([
+                'message' => "Anda sedang dalam masa {$leaveName} hari ini sehingga tidak perlu melakukan absensi.",
+            ], 422);
+        }
+
+        // Jendela absen masuk mengikuti jadwal shift pegawai pada tanggal hari ini.
         $this->assertWithinCheckInWindow($employee);
 
         // Sudah absen masuk hari ini -> tidak boleh menimpa data.
@@ -205,7 +213,7 @@ class AttendanceController extends Controller
             $photoPath = $this->storeCapturedPhoto($data['photo'], $employee->id, 'masuk');
         }
 
-        $lateAfter = ShiftSchedule::lateAfter($employee->shift, now()->toDateString());
+        $lateAfter = ShiftSchedule::lateAfterForEmployee($employee, now()->toDateString());
         $status = now()->gt($lateAfter) ? 'terlambat' : 'hadir';
 
         $attendance = Attendance::updateOrCreate(
@@ -415,6 +423,7 @@ class AttendanceController extends Controller
         $hadir = $attendances->where('status', 'hadir')->count();
         $terlambat = $attendances->where('status', 'terlambat')->count();
         $izin = $attendances->where('status', 'alternatif')->count();
+        $cuti = $attendances->where('status', 'cuti')->count();
 
         // Untuk bulan yang sedang berjalan, hari yang dihitung cuma sampai
         // hari ini. Untuk bulan yang sudah lewat, dihitung sampai akhir
@@ -427,7 +436,8 @@ class AttendanceController extends Controller
             $hariBerjalan = 0;
         }
 
-        $tidakHadir = max($hariBerjalan - ($hadir + $terlambat + $izin), 0);
+        // Hari cuti yang disetujui tidak dihitung sebagai tidak hadir (KF-08).
+        $tidakHadir = max($hariBerjalan - ($hadir + $terlambat + $izin + $cuti), 0);
 
         $bulanDepan = $periode->copy()->addMonthNoOverflow();
         $bisaKeBulanDepan = $bulanDepan->lessThanOrEqualTo($today->copy()->startOfMonth());
@@ -444,6 +454,7 @@ class AttendanceController extends Controller
                 'hadir' => $hadir,
                 'terlambat' => $terlambat,
                 'izin' => $izin,
+                'cuti' => $cuti,
                 'tidak_hadir' => $tidakHadir,
             ],
             'periode' => [
@@ -495,7 +506,7 @@ class AttendanceController extends Controller
      */
     private function assertWithinCheckInWindow(Employee $employee): void
     {
-        $window = ShiftSchedule::checkInWindow($employee->shift, now()->toDateString());
+        $window = ShiftSchedule::checkInWindowForEmployee($employee, now()->toDateString());
 
         $this->assertWithinWindow($window, 'absen masuk');
     }
@@ -507,7 +518,7 @@ class AttendanceController extends Controller
      */
     private function assertWithinCheckOutWindow(Employee $employee, string $attendanceDate): void
     {
-        $window = ShiftSchedule::checkOutWindow($employee->shift, $attendanceDate);
+        $window = ShiftSchedule::checkOutWindowForEmployee($employee, $attendanceDate);
 
         $this->assertWithinWindow($window, 'absen pulang');
     }
@@ -529,7 +540,27 @@ class AttendanceController extends Controller
     private function resolveAttendancePhase(Employee $employee): array
     {
         $now = now();
+
+        // Jika pegawai sedang cuti disetujui hari ini -> tidak perlu absensi (KF-08).
+        $activeLeave = $employee->activeLeaveOn($now->toDateString());
+        if ($activeLeave) {
+            $leaveName = $activeLeave->leaveType?->name ?? 'Cuti';
+            return [
+                'state' => 'closed',
+                'message' => "Anda sedang dalam masa {$leaveName} hari ini. Status kehadiran tercatat sebagai Cuti.",
+                'window' => null,
+            ];
+        }
+
         $attendance = $employee->todayAttendance();
+
+        if ($attendance && $attendance->status === 'cuti') {
+            return [
+                'state' => 'closed',
+                'message' => 'Status kehadiran Anda hari ini tercatat sebagai Cuti.',
+                'window' => null,
+            ];
+        }
 
         // Sudah absen masuk DAN pulang.
         if ($attendance && $attendance->check_in_at && $attendance->check_out_at) {
@@ -542,8 +573,8 @@ class AttendanceController extends Controller
 
         // Sudah absen masuk, belum pulang -> cek jendela absen PULANG.
         if ($attendance && $attendance->check_in_at) {
-            $window = ShiftSchedule::checkOutWindow(
-                $employee->shift,
+            $window = ShiftSchedule::checkOutWindowForEmployee(
+                $employee,
                 $attendance->attendance_date->toDateString()
             );
             $windowInfo = [
@@ -571,7 +602,7 @@ class AttendanceController extends Controller
         }
 
         // Belum absen masuk -> cek jendela absen MASUK.
-        $window = ShiftSchedule::checkInWindow($employee->shift, $now->toDateString());
+        $window = ShiftSchedule::checkInWindowForEmployee($employee, $now->toDateString());
         $windowInfo = [
             'start' => $window['start']->format('H:i'),
             'end' => $window['end']->format('H:i'),
@@ -716,6 +747,12 @@ class AttendanceController extends Controller
         if (!$activeRequest) {
             return response()->json([
                 'message' => 'Anda tidak memiliki izin absensi OTP aktif.',
+            ], 422);
+        }
+
+        if ($employee->activeLeaveOn(now()->toDateString())) {
+            return response()->json([
+                'message' => 'Anda sedang dalam masa cuti hari ini sehingga tidak perlu meminta kode OTP.',
             ], 422);
         }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue';
 import { Link, usePage, router } from '@inertiajs/vue3';
+import { toast } from '@/lib/toast';
 
 import {
     Menu,
@@ -14,6 +15,12 @@ import {
     Settings,
     LogOut,
     CheckCircle as CheckCircleIcon,
+    CalendarDays,
+    ArrowLeftRight,
+    CalendarOff,
+    History,
+    LayoutGrid,
+    X,
 } from 'lucide-vue-next';
 
 
@@ -23,6 +30,16 @@ import {
 
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user);
+
+// Satu pintu notifikasi flash (success & error) lewat ToastContainer global
+watch(
+    () => page.props.flash,
+    (flash) => {
+        if (flash?.success) toast.success(flash.success);
+        if (flash?.error) toast.error(flash.error);
+    },
+    { deep: true, immediate: true }
+);
 
 
 // =====================================================
@@ -50,6 +67,7 @@ const tanggalHariIni = computed(() => {
 const sidebarCollapsed = ref(false);
 const profileOpen = ref(false);
 const notifOpen = ref(false);
+const mobileMoreOpen = ref(false);
 
 
 // Ambil kondisi sidebar terakhir dari browser
@@ -128,12 +146,56 @@ const menuItems = [
         route: 'pegawai.laporan',
         icon: BarChart3,
     },
+];
+
+const settingsItem = {
+    name: 'Pengaturan',
+    short: 'Setelan',
+    route: 'pegawai.pengaturan',
+    icon: Settings,
+};
+
+const shiftLeaveMenuItems = [
     {
-        name: 'Pengaturan',
-        short: 'Setelan',
-        route: 'pegawai.pengaturan',
-        icon: Settings,
+        name: 'Jadwal Shift',
+        short: 'Jadwal',
+        route: 'pegawai.jadwal-shift.index',
+        icon: CalendarDays,
     },
+    {
+        name: 'Tukar Shift',
+        short: 'Shift',
+        route: 'pegawai.pengajuan-shift.index',
+        icon: ArrowLeftRight,
+    },
+    {
+        name: 'Pengajuan Cuti',
+        short: 'Cuti',
+        route: 'pegawai.pengajuan-cuti.index',
+        icon: CalendarOff,
+    },
+    {
+        name: 'Riwayat Pengajuan',
+        short: 'Status',
+        route: 'pegawai.pengajuan.riwayat',
+        icon: History,
+    },
+];
+
+// 4 menu utama + tombol "Lainnya" di menu bawah HP
+const mobilePrimaryItems = [
+    menuItems[0], // Beranda
+    menuItems[1], // Absen
+    shiftLeaveMenuItems[0], // Jadwal
+    shiftLeaveMenuItems[2], // Cuti
+];
+
+const mobileMoreItems = [
+    shiftLeaveMenuItems[1], // Tukar Shift
+    shiftLeaveMenuItems[3], // Riwayat Pengajuan
+    menuItems[2], // Riwayat Absensi
+    menuItems[3], // Laporan
+    settingsItem, // Pengaturan
 ];
 
 
@@ -141,6 +203,28 @@ const menuItems = [
 const isActive = (routeName) => {
     return route().current(routeName);
 };
+
+const isAbsensiGroupActive = computed(() =>
+    menuItems.some((item) => isActive(item.route))
+);
+
+const isShiftLeaveGroupActive = computed(() =>
+    shiftLeaveMenuItems.some((item) => isActive(item.route))
+);
+
+// Dropdown grup menu: hanya grup yang sedang aktif yang terbuka di awal
+const openAbsensiGroup = ref(
+    isAbsensiGroupActive.value || !isShiftLeaveGroupActive.value
+);
+const openShiftLeaveGroup = ref(isShiftLeaveGroupActive.value);
+
+watch(
+    () => page.url,
+    () => {
+        if (isAbsensiGroupActive.value) openAbsensiGroup.value = true;
+        if (isShiftLeaveGroupActive.value) openShiftLeaveGroup.value = true;
+    }
+);
 </script>
 
 
@@ -152,7 +236,7 @@ const isActive = (routeName) => {
         <!-- ================================================= -->
 
         <aside
-            class="fixed left-0 top-0 z-40 hidden h-screen bg-gradient-to-b from-[#13b8a6] to-[#18c768] text-white transition-all duration-300 lg:block"
+            class="fixed left-0 top-0 z-40 hidden h-screen flex-col bg-gradient-to-b from-[#13b8a6] to-[#18c768] text-white transition-all duration-300 lg:flex"
             :class="sidebarCollapsed ? 'w-[110px]' : 'w-[335px]'"
         >
 
@@ -215,58 +299,176 @@ const isActive = (routeName) => {
             </div>
 
 
-            <!-- MENU -->
+            <!-- MENU DROPDOWN -->
 
-            <nav
-                class="space-y-2"
-                :class="
-                    sidebarCollapsed
-                        ? 'px-3 pt-6'
-                        : 'px-4 pt-3'
-                "
-            >
+            <div class="flex-1 overflow-y-auto pb-4">
+                <!-- MODE TERBUKA: 2 DROPDOWN -->
+                <div v-if="!sidebarCollapsed" class="space-y-3 px-4 pt-2">
+                    <!-- DROPDOWN 1: ABSENSI & UMUM -->
+                    <div>
+                        <button
+                            type="button"
+                            @click="openAbsensiGroup = !openAbsensiGroup"
+                            class="flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition"
+                            :class="
+                                isAbsensiGroupActive && !openAbsensiGroup
+                                    ? 'bg-white/25 text-white shadow-sm'
+                                    : 'bg-white/10 text-white hover:bg-white/15'
+                            "
+                        >
+                            <span class="flex items-center gap-3">
+                                <LayoutGrid class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                                <span>Absensi &amp; Umum</span>
+                            </span>
+                            <ChevronDown
+                                class="h-4 w-4 transition-transform duration-200"
+                                :class="openAbsensiGroup ? 'rotate-180' : ''"
+                            />
+                        </button>
 
-                <Link
-                    v-for="item in menuItems"
-                    :key="item.name"
-                    :href="route(item.route)"
-                    :title="sidebarCollapsed ? item.name : ''"
-                    class="group flex h-[56px] rounded-xl transition-all duration-200"
-                    :class="[
-                        isActive(item.route)
-                            ? 'bg-white text-[#13aa9c] shadow-md'
-                            : 'text-white hover:bg-white/10',
+                        <nav v-show="openAbsensiGroup" class="mt-1.5 space-y-1 pl-2">
+                            <Link
+                                v-for="item in menuItems"
+                                :key="item.name"
+                                :href="route(item.route)"
+                                class="group flex h-[46px] items-center rounded-xl px-4 transition-all duration-200"
+                                :class="
+                                    isActive(item.route)
+                                        ? 'bg-white text-[#13aa9c] font-semibold shadow-md'
+                                        : 'text-white/95 hover:bg-white/10 font-medium'
+                                "
+                            >
+                                <component
+                                    :is="item.icon"
+                                    class="h-5 w-5 shrink-0"
+                                    stroke-width="1.8"
+                                />
+                                <span class="ml-3 whitespace-nowrap text-sm">
+                                    {{ item.name }}
+                                </span>
+                            </Link>
+                        </nav>
+                    </div>
 
-                        sidebarCollapsed
-                            ? 'items-center justify-center'
-                            : 'items-center px-4'
-                    ]"
-                >
+                    <!-- DROPDOWN 2: SHIFT & CUTI -->
+                    <div>
+                        <button
+                            type="button"
+                            @click="openShiftLeaveGroup = !openShiftLeaveGroup"
+                            class="flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition"
+                            :class="
+                                isShiftLeaveGroupActive && !openShiftLeaveGroup
+                                    ? 'bg-white/25 text-white shadow-sm'
+                                    : 'bg-white/10 text-white hover:bg-white/15'
+                            "
+                        >
+                            <span class="flex items-center gap-3">
+                                <CalendarDays class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                                <span>Shift &amp; Cuti</span>
+                            </span>
+                            <ChevronDown
+                                class="h-4 w-4 transition-transform duration-200"
+                                :class="openShiftLeaveGroup ? 'rotate-180' : ''"
+                            />
+                        </button>
 
-                    <!-- ICON -->
-                    <component
-                        :is="item.icon"
-                        class="h-6 w-6 shrink-0"
-                        stroke-width="1.8"
-                    />
+                        <nav v-show="openShiftLeaveGroup" class="mt-1.5 space-y-1 pl-2">
+                            <Link
+                                v-for="item in shiftLeaveMenuItems"
+                                :key="item.name"
+                                :href="route(item.route)"
+                                class="group flex h-[46px] items-center rounded-xl px-4 transition-all duration-200"
+                                :class="
+                                    isActive(item.route)
+                                        ? 'bg-white text-[#13aa9c] font-semibold shadow-md'
+                                        : 'text-white/95 hover:bg-white/10 font-medium'
+                                "
+                            >
+                                <component
+                                    :is="item.icon"
+                                    class="h-5 w-5 shrink-0"
+                                    stroke-width="1.8"
+                                />
+                                <span class="ml-3 whitespace-nowrap text-sm">
+                                    {{ item.name }}
+                                </span>
+                            </Link>
+                        </nav>
+                    </div>
 
-                    <!-- TEXT -->
-                    <span
-                        v-if="!sidebarCollapsed"
-                        class="ml-4 whitespace-nowrap text-base font-medium"
+                    <!-- PENGATURAN (DI LUAR DROPDOWN) -->
+                    <div class="pt-2 border-t border-white/15">
+                        <Link
+                            :href="route(settingsItem.route)"
+                            class="flex h-[48px] items-center rounded-xl px-4 transition-all duration-200 text-sm"
+                            :class="
+                                isActive(settingsItem.route)
+                                    ? 'bg-white text-[#13aa9c] font-semibold shadow-md'
+                                    : 'text-white hover:bg-white/10 font-semibold'
+                            "
+                        >
+                            <component :is="settingsItem.icon" class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                            <span class="ml-3 whitespace-nowrap">{{ settingsItem.name }}</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- MODE CIUT (IKON SAJA) -->
+                <div v-else class="px-3 pt-4 space-y-1.5">
+                    <Link
+                        v-for="item in menuItems"
+                        :key="item.name"
+                        :href="route(item.route)"
+                        :title="item.name"
+                        class="flex h-[46px] items-center justify-center rounded-xl transition-all duration-200"
+                        :class="
+                            isActive(item.route)
+                                ? 'bg-white text-[#13aa9c] shadow-md'
+                                : 'text-white hover:bg-white/10'
+                        "
                     >
-                        {{ item.name }}
-                    </span>
+                        <component :is="item.icon" class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                    </Link>
 
-                </Link>
+                    <div class="my-2 border-t border-white/20"></div>
 
-            </nav>
+                    <Link
+                        v-for="item in shiftLeaveMenuItems"
+                        :key="item.name"
+                        :href="route(item.route)"
+                        :title="item.name"
+                        class="flex h-[46px] items-center justify-center rounded-xl transition-all duration-200"
+                        :class="
+                            isActive(item.route)
+                                ? 'bg-white text-[#13aa9c] shadow-md'
+                                : 'text-white hover:bg-white/10'
+                        "
+                    >
+                        <component :is="item.icon" class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                    </Link>
+
+                    <div class="my-2 border-t border-white/20"></div>
+
+                    <Link
+                        :href="route(settingsItem.route)"
+                        :title="settingsItem.name"
+                        class="flex h-[46px] items-center justify-center rounded-xl transition-all duration-200"
+                        :class="
+                            isActive(settingsItem.route)
+                                ? 'bg-white text-[#13aa9c] shadow-md'
+                                : 'text-white hover:bg-white/10'
+                        "
+                    >
+                        <component :is="settingsItem.icon" class="h-5 w-5 shrink-0" stroke-width="1.8" />
+                    </Link>
+                </div>
+            </div>
 
 
             <!-- LOGOUT -->
 
             <div
-                class="absolute bottom-0 left-0 right-0 border-t border-white/15 p-4"
+                class="shrink-0 border-t border-white/15 p-4"
             >
 
                 <Link
@@ -485,13 +687,52 @@ const isActive = (routeName) => {
         <!-- MENU BAWAH (khusus HP & tablet, desktop pakai sidebar) -->
         <!-- ================================================= -->
 
+        <div
+            v-if="mobileMoreOpen"
+            class="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            @click="mobileMoreOpen = false"
+        ></div>
+
+        <div
+            v-if="mobileMoreOpen"
+            class="fixed inset-x-3 bottom-20 z-50 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl lg:hidden"
+        >
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-sm font-bold text-slate-800">Menu Lainnya</span>
+                <button
+                    type="button"
+                    @click="mobileMoreOpen = false"
+                    class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <Link
+                    v-for="item in mobileMoreItems"
+                    :key="item.name"
+                    :href="route(item.route)"
+                    @click="mobileMoreOpen = false"
+                    class="flex items-center gap-2.5 rounded-xl px-3 py-3 text-xs font-semibold transition"
+                    :class="
+                        isActive(item.route)
+                            ? 'bg-teal-50 text-[#13aa9c]'
+                            : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    "
+                >
+                    <component :is="item.icon" class="h-4 w-4 shrink-0" />
+                    <span class="truncate">{{ item.name }}</span>
+                </Link>
+            </div>
+        </div>
+
         <nav
             class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] lg:hidden"
             aria-label="Menu utama"
         >
             <div class="mx-auto grid max-w-xl grid-cols-5">
                 <Link
-                    v-for="item in menuItems"
+                    v-for="item in mobilePrimaryItems"
                     :key="item.name"
                     :href="route(item.route)"
                     class="flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition"
@@ -504,23 +745,18 @@ const isActive = (routeName) => {
                     />
                     <span class="w-full truncate text-center">{{ item.short }}</span>
                 </Link>
+                <button
+                    type="button"
+                    @click="mobileMoreOpen = !mobileMoreOpen"
+                    class="flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition"
+                    :class="mobileMoreOpen ? 'text-[#13aa9c]' : 'text-slate-400'"
+                >
+                    <LayoutGrid class="h-6 w-6" :stroke-width="mobileMoreOpen ? 2.2 : 1.7" />
+                    <span class="w-full truncate text-center">Lainnya</span>
+                </button>
             </div>
         </nav>
 
-
-        <!-- ================================================= -->
-        <!-- TOAST / FLASH MESSAGES -->
-        <!-- ================================================= -->
-        <div v-if="page.props.flash?.success" class="fixed bottom-24 left-4 right-4 z-[60] flex items-center gap-3 rounded-xl bg-teal-500 px-5 py-4 text-white shadow-xl sm:left-auto sm:right-6 lg:bottom-6">
-            <CheckCircleIcon class="h-6 w-6 text-white" />
-            <div>
-                <p class="font-bold text-sm">Berhasil</p>
-                <p class="text-xs">{{ page.props.flash.success }}</p>
-            </div>
-            <button @click="page.props.flash.success = null" class="ml-4 text-white hover:text-slate-200">
-                &times;
-            </button>
-        </div>
 
     </div>
 </template>

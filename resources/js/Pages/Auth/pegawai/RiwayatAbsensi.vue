@@ -21,6 +21,8 @@ const statusLabel = {
     hadir: 'Hadir',
     terlambat: 'Terlambat',
     alternatif: 'Izin',
+    cuti: 'Cuti',
+    tidak_hadir: 'Tidak Hadir',
 };
 
 const methodLabel = {

@@ -4,9 +4,10 @@ import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 
 const props = defineProps({
-    summary: { type: Object, default: () => ({ hadir: 0, terlambat: 0, tidak_hadir: 0, total: 0 }) },
+    summary: { type: Object, default: () => ({ hadir: 0, terlambat: 0, cuti: 0, tidak_hadir: 0, total: 0 }) },
     records: { type: Array, default: () => [] },
     departments: { type: Array, default: () => [] },
+    shiftOptions: { type: Array, default: () => ['Pagi', 'Siang', 'Malam'] },
     filters: { type: Object, default: () => ({}) },
 })
 
@@ -47,6 +48,10 @@ const totalHadir = computed(() =>
 
 const totalTerlambat = computed(() =>
     filteredReports.value.filter(item => item.status === 'Terlambat').length
+)
+
+const totalCuti = computed(() =>
+    filteredReports.value.filter(item => item.status === 'Cuti').length
 )
 
 const totalTidakHadir = computed(() =>
@@ -241,16 +246,8 @@ const exportPDF = () => {
                                 Semua Shift
                             </option>
 
-                            <option value="Pagi">
-                                Pagi
-                            </option>
-
-                            <option value="Siang">
-                                Siang
-                            </option>
-
-                            <option value="Malam">
-                                Malam
+                            <option v-for="s in shiftOptions" :key="s" :value="s">
+                                {{ s }}
                             </option>
 
                         </select>
@@ -282,6 +279,14 @@ const exportPDF = () => {
                                 Terlambat
                             </option>
 
+                            <option value="Alternatif">
+                                Alternatif
+                            </option>
+
+                            <option value="Cuti">
+                                Cuti
+                            </option>
+
                             <option value="Tidak Hadir">
                                 Tidak Hadir
                             </option>
@@ -297,7 +302,7 @@ const exportPDF = () => {
 
             <!-- STATISTIK -->
 
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-5">
 
                 <!-- Total -->
 
@@ -385,6 +390,37 @@ const exportPDF = () => {
 
                         <div class="w-12 h-12 rounded-xl bg-yellow-100 flex items-center justify-center text-2xl">
                             ⏰
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- Cuti -->
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+
+                    <div class="flex items-center justify-between">
+
+                        <div>
+
+                            <p class="text-sm text-slate-500">
+                                Cuti
+                            </p>
+
+                            <h3 class="text-3xl font-bold text-sky-600 mt-2">
+                                {{ totalCuti }}
+                            </h3>
+
+                            <p class="text-sm text-slate-500 mt-1">
+                                Cuti disetujui
+                            </p>
+
+                        </div>
+
+                        <div class="w-12 h-12 rounded-xl bg-sky-100 flex items-center justify-center text-2xl">
+                            🗓️
                         </div>
 
                     </div>
@@ -551,25 +587,31 @@ const exportPDF = () => {
                                     <span
                                         v-if="item.status === 'Hadir'"
                                         class="px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-semibold">
-
                                         Hadir
+                                    </span>
 
+                                    <span
+                                        v-else-if="item.status === 'Alternatif'"
+                                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold">
+                                        Alternatif
                                     </span>
 
                                     <span
                                         v-else-if="item.status === 'Terlambat'"
                                         class="px-3 py-1 rounded-full bg-yellow-100 text-yellow-700 text-xs font-semibold">
-
                                         Terlambat
+                                    </span>
 
+                                    <span
+                                        v-else-if="item.status === 'Cuti'"
+                                        class="px-3 py-1 rounded-full bg-sky-100 text-sky-700 text-xs font-semibold">
+                                        Cuti
                                     </span>
 
                                     <span
                                         v-else
                                         class="px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-semibold">
-
                                         Tidak Hadir
-
                                     </span>
 
                                 </td>

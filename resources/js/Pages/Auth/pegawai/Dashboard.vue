@@ -25,9 +25,21 @@ const props = defineProps({
             hadir: 0,
             terlambat: 0,
             izin: 0,
+            cuti: 0,
             tidak_hadir: 0,
             hari_berjalan: 0,
             tingkat_kehadiran: 0,
+        }),
+    },
+    monthlyCalendar: {
+        type: Object,
+        default: () => ({
+            month_label: '',
+            department: '-',
+            is_24h_unit: false,
+            operational_label: '',
+            days: [],
+            holidays: [],
         }),
     },
     recentActivities: {
@@ -42,6 +54,7 @@ const props = defineProps({
 
 const statusHariIniLabel = computed(() => {
     if (!props.todayAttendance) return 'Belum Absen'
+    if (props.todayAttendance.status === 'cuti') return 'Cuti'
     if (props.todayAttendance.status === 'terlambat') return 'Terlambat'
     if (props.todayAttendance.status === 'alternatif') return 'Izin'
     return 'Hadir'
@@ -49,11 +62,11 @@ const statusHariIniLabel = computed(() => {
 
 const jamMasukLabel = computed(() => props.todayAttendance?.check_in_at ?? '—')
 
-const jamMasukKeterangan = computed(() =>
-    props.todayAttendance
-        ? 'Terhitung dari absensi masuk'
-        : 'Anda belum melakukan absensi hari ini'
-)
+const jamMasukKeterangan = computed(() => {
+    if (!props.todayAttendance) return 'Anda belum melakukan absensi hari ini'
+    if (props.todayAttendance.status === 'cuti') return 'Status kehadiran Anda hari ini tercatat sebagai Cuti'
+    return 'Terhitung dari absensi masuk'
+})
 
 const methodLabelMap = {
     face: 'Face Recognition',
@@ -65,6 +78,40 @@ const statusBadge = {
     hadir: { text: 'Hadir', class: 'hadir-badge' },
     terlambat: { text: 'Terlambat', class: 'terlambat-badge' },
     alternatif: { text: 'Izin', class: 'izin-badge' },
+    cuti: { text: 'Cuti', class: 'izin-badge' },
+}
+
+// Padding sel awal kalender di dashboard (Minggu = 0 ... Sabtu = 6)
+const calendarLeadingEmpty = computed(() => {
+    const days = props.monthlyCalendar?.days || []
+    return days.length ? days[0].day_of_week : 0
+})
+
+const dashShiftBadgeClass = (name) => {
+    const lower = (name || '').toLowerCase()
+    if (lower.includes('pagi')) return 'bg-emerald-100 text-emerald-700'
+    if (lower.includes('siang') || lower.includes('sore')) return 'bg-amber-100 text-amber-700'
+    if (lower.includes('malam')) return 'bg-indigo-100 text-indigo-700'
+    return 'bg-teal-100 text-teal-700'
+}
+
+const dashCellClass = (day) => {
+    const cls = []
+    if (day.is_today) cls.push('ring-2 ring-teal-500 border-teal-500')
+    if (day.day_status === 'leave') cls.push('bg-sky-50/80 border-sky-200')
+    else if (day.day_status === 'duty_holiday') cls.push('bg-amber-50/70 border-amber-300')
+    else if (day.day_status === 'day_off') cls.push('bg-red-50/70 border-red-200')
+    else if (day.day_status === 'lepas_dinas') cls.push('bg-slate-50 border-slate-200')
+    else if (day.is_holiday) cls.push('bg-rose-50/50 border-rose-200')
+    else cls.push('bg-white border-slate-100')
+    return cls
+}
+
+const dashDayNumClass = (day) => {
+    if (day.is_holiday || day.is_sunday) return 'text-red-600'
+    if (day.is_weekend && !props.monthlyCalendar?.is_24h_unit) return 'text-red-500'
+    if (day.is_today) return 'text-teal-700'
+    return 'text-slate-700'
 }
 
 // =====================================================
@@ -137,8 +184,8 @@ const now = ref(new Date())
 let clockInterval = null
 
 // Format: "13.32"
-// Shift pegawai (Pagi / Siang / Malam) + rentang jamnya, dari data pegawai.
-const shiftLabel = computed(() => props.employee?.shift || null)
+// Shift aktif pegawai hari ini (dari jadwal shift bila ada, fallback ke shift default).
+const shiftLabel = computed(() => props.employee?.shift_details?.name || props.employee?.shift || null)
 
 const shiftRange = computed(() => {
     const d = props.employee?.shift_details
@@ -502,6 +549,159 @@ onUnmounted(() => {
 
                 </div>
 
+            </div>
+
+
+            <!-- ============================= -->
+            <!-- KALENDER BULAN INI -->
+            <!-- ============================= -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 mb-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <CalendarDaysIcon class="w-5 h-5 text-teal-600" />
+                                Kalender {{ monthlyCalendar.month_label || bulanTahunSekarang }}
+                            </h3>
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                                :class="
+                                    monthlyCalendar.is_24h_unit
+                                        ? 'bg-indigo-100 text-indigo-700'
+                                        : 'bg-teal-100 text-teal-700'
+                                "
+                            >
+                                {{ monthlyCalendar.department }} • {{ monthlyCalendar.operational_label }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <Link
+                        :href="route('pegawai.jadwal-shift.index')"
+                        class="text-xs font-semibold text-teal-600 hover:text-teal-700 hover:underline whitespace-nowrap"
+                    >
+                        Lihat Detail &amp; Bulan Lain &rarr;
+                    </Link>
+                </div>
+
+                <!-- Legend ringkas -->
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 mb-3">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Pagi
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> Siang / Jaga Libur
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span> Malam
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-sky-500"></span> Cuti
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                        {{ monthlyCalendar.is_24h_unit ? 'Tgl Merah / Lepas Dinas' : 'Libur / Tgl Merah' }}
+                    </span>
+                </div>
+
+                <!-- Header Hari -->
+                <div class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px] font-bold mb-1.5">
+                    <div class="text-red-500 py-0.5">Min</div>
+                    <div class="text-slate-500 py-0.5">Sen</div>
+                    <div class="text-slate-500 py-0.5">Sel</div>
+                    <div class="text-slate-500 py-0.5">Rab</div>
+                    <div class="text-slate-500 py-0.5">Kam</div>
+                    <div class="text-slate-500 py-0.5">Jum</div>
+                    <div :class="monthlyCalendar.is_24h_unit ? 'text-slate-600' : 'text-red-500'" class="py-0.5">Sab</div>
+                </div>
+
+                <!-- Grid Tanggal -->
+                <div class="grid grid-cols-7 gap-1 sm:gap-1.5">
+                    <div
+                        v-for="n in calendarLeadingEmpty"
+                        :key="'dash-empty-' + n"
+                        class="min-h-[58px] sm:min-h-[70px] rounded-xl bg-slate-50/50"
+                    ></div>
+
+                    <div
+                        v-for="day in monthlyCalendar.days"
+                        :key="day.date"
+                        class="min-h-[58px] sm:min-h-[70px] rounded-xl border p-1 sm:p-1.5 flex flex-col justify-between transition"
+                        :class="dashCellClass(day)"
+                        :title="day.holiday_name || ''"
+                    >
+                        <div class="flex items-center justify-between gap-0.5">
+                            <span class="text-[11px] sm:text-xs font-bold" :class="dashDayNumClass(day)">
+                                {{ day.day }}
+                            </span>
+                            <span
+                                v-if="day.is_today"
+                                class="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"
+                                title="Hari ini"
+                            ></span>
+                            <span
+                                v-else-if="day.day_status === 'duty_holiday'"
+                                class="px-1 rounded bg-amber-200 text-amber-800 text-[8px] font-bold hidden sm:inline"
+                            >
+                                Jaga
+                            </span>
+                        </div>
+
+                        <div class="space-y-0.5">
+                            <div
+                                v-if="day.day_status === 'leave'"
+                                class="px-1 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] sm:text-[10px] font-semibold truncate"
+                                :title="day.leave?.leave_type"
+                            >
+                                {{ day.leave?.leave_type }}
+                            </div>
+                            <div
+                                v-else-if="day.day_status === 'duty' || day.day_status === 'duty_holiday'"
+                                class="px-1 py-0.5 rounded text-[9px] sm:text-[10px] font-semibold truncate"
+                                :class="dashShiftBadgeClass(day.schedule?.shift_name)"
+                                :title="`${day.schedule?.shift_name} (${day.schedule?.start_time}-${day.schedule?.end_time})`"
+                            >
+                                {{ day.schedule?.shift_name }}
+                            </div>
+                            <div
+                                v-else-if="day.day_status === 'day_off'"
+                                class="px-1 py-0.5 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-semibold truncate"
+                                :title="day.holiday_name || 'Libur'"
+                            >
+                                Libur
+                            </div>
+                            <div
+                                v-else-if="day.day_status === 'lepas_dinas'"
+                                class="px-1 py-0.5 rounded bg-slate-200/80 text-slate-600 text-[9px] sm:text-[10px] font-semibold truncate"
+                                title="Lepas Dinas"
+                            >
+                                Lepas
+                            </div>
+                            <div
+                                v-if="day.holiday_name"
+                                class="text-[8px] sm:text-[9px] text-red-600 font-medium truncate hidden sm:block"
+                                :title="day.holiday_name"
+                            >
+                                {{ day.holiday_name }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tanggal Merah Bulan Ini -->
+                <div
+                    v-if="monthlyCalendar.holidays?.length > 0"
+                    class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px]"
+                >
+                    <span class="font-semibold text-red-600">Tanggal Merah:</span>
+                    <span
+                        v-for="h in monthlyCalendar.holidays"
+                        :key="h.date"
+                        class="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-100"
+                    >
+                        <strong>{{ h.date_short }}</strong> — {{ h.name }}
+                    </span>
+                </div>
             </div>
 
 

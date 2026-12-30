@@ -2,31 +2,41 @@
 
 namespace App\Support;
 
+use App\Models\Employee;
+use App\Models\Setting;
+use App\Models\Shift;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Menghitung jam kerja & jendela absensi tiap shift.
  *
- * Admin cukup atur JAM MULAI tiap shift di config/attendance.php.
- * Jam selesai, jendela absen masuk, jendela absen pulang, dan batas
- * terlambat semuanya diturunkan otomatis dari sini (1 shift = 8 jam kerja,
- * atau sesuai 'shift_duration_hours').
+ * Mendukung jadwal shift dinamis per tanggal (tabel shift_schedules & shifts)
+ * dengan fallback otomatis ke shift default pegawai (employees.shift) dan
+ * pengaturan jam kerja di tabel settings.
  */
 class ShiftSchedule
 {
     /**
-     * Ambil definisi lengkap SEMUA shift yang terdaftar di config.
-     * Dipakai untuk menampilkan pilihan shift + jamnya di form
-     * tambah/edit pegawai.
+     * Ambil definisi lengkap semua shift (prioritas dari master tabel shifts).
      *
      * @return array<string, array>
      */
     public static function all(): array
     {
-        $shifts = [];
-        $shiftNames = ['Pagi', 'Siang', 'Malam'];
+        if (Schema::hasTable('shifts')) {
+            $masterShifts = Shift::orderBy('start_time')->get();
+            if ($masterShifts->isNotEmpty()) {
+                $result = [];
+                foreach ($masterShifts as $shift) {
+                    $result[$shift->name] = self::buildDefinition($shift->name, $shift->start_time, $shift->end_time);
+                }
+                return $result;
+            }
+        }
 
-        foreach ($shiftNames as $name) {
+        $shifts = [];
+        foreach (['Pagi', 'Siang', 'Malam'] as $name) {
             $shifts[$name] = self::definition($name);
         }
 
@@ -34,53 +44,84 @@ class ShiftSchedule
     }
 
     /**
-     * Ambil definisi satu shift: jam mulai, jam selesai, apakah shift ini
-     * melewati tengah malam, jendela absen masuk, jendela absen pulang,
-     * dan batas jam dianggap terlambat.
-     *
-     * Semua jam di sini berupa string "H:i" (jam-menit saja, tanpa tanggal),
-     * karena shift adalah pola jam yang berulang tiap hari.
+     * Ambil definisi shift aktif milik pegawai pada tanggal tertentu.
+     * Memeriksa jadwal shift (shift_schedules) terlebih dahulu, lalu fallback
+     * ke shift default pegawai (employees.shift).
+     */
+    public static function definitionForEmployee(Employee $employee, ?string $date = null): array
+    {
+        $targetDate = $date ?? now()->toDateString();
+
+        if (Schema::hasTable('shift_schedules') && Schema::hasTable('shifts')) {
+            $scheduled = $employee->scheduleForDate($targetDate);
+            if ($scheduled && $scheduled->shift) {
+                return self::buildDefinition(
+                    $scheduled->shift->name,
+                    $scheduled->shift->start_time,
+                    $scheduled->shift->end_time
+                );
+            }
+        }
+
+        return self::definition($employee->shift);
+    }
+
+    /**
+     * Ambil definisi satu shift berdasarkan nama shift.
      */
     public static function definition(?string $shiftName): array
     {
-        $shiftNameLower = strtolower($shiftName);
-        $start = \App\Models\Setting::get("work_start_{$shiftNameLower}");
+        $name = $shiftName ?: 'Pagi';
+
+        if (Schema::hasTable('shifts')) {
+            $master = Shift::where('name', $name)->first();
+            if ($master) {
+                return self::buildDefinition($master->name, $master->start_time, $master->end_time);
+            }
+        }
+
+        $shiftNameLower = strtolower($name);
+        $start = Setting::get("work_start_{$shiftNameLower}");
 
         if (!$start) {
-            // Fallbacks if not set in DB
             $fallbacks = [
                 'pagi' => '07:00',
                 'siang' => '15:00',
-                'malam' => '23:00'
+                'malam' => '23:00',
             ];
             $start = $fallbacks[$shiftNameLower] ?? '07:00';
         }
 
-        // We assume end time is also configurable per shift as per admin request
-        $end = \App\Models\Setting::get("work_end_{$shiftNameLower}");
+        $end = Setting::get("work_end_{$shiftNameLower}");
         if (!$end) {
             $endFallbacks = [
                 'pagi' => '15:00',
                 'siang' => '23:00',
-                'malam' => '07:00'
+                'malam' => '07:00',
             ];
             $end = $endFallbacks[$shiftNameLower] ?? '15:00';
         }
 
-        $checkInMinutes = (int) \App\Models\Setting::get(
+        return self::buildDefinition($name, $start, $end);
+    }
+
+    /**
+     * Menyusun struktur standar definisi shift dari nama, jam mulai, dan jam selesai.
+     */
+    public static function buildDefinition(string $shiftName, string $start, string $end): array
+    {
+        $checkInMinutes = (int) Setting::get(
             'check_in_window_minutes',
             config('attendance.check_in_window_minutes', 30)
         );
-        $checkOutMinutes = (int) \App\Models\Setting::get(
+        $checkOutMinutes = (int) Setting::get(
             'check_out_window_minutes',
             config('attendance.check_out_window_minutes', 30)
         );
-        $lateAfterMinutes = (int) \App\Models\Setting::get('late_tolerance_minutes', 15);
+        $lateAfterMinutes = (int) Setting::get('late_tolerance_minutes', 15);
 
         $startTime = Carbon::parse($start);
         $endTime = Carbon::parse($end);
-
-        // Jika waktu akhir lebih kecil atau sama dengan waktu mulai, berarti lewat tengah malam
         $overnight = $endTime->format('H:i') <= $startTime->format('H:i');
 
         return [
@@ -100,11 +141,6 @@ class ShiftSchedule
         ];
     }
 
-    /**
-     * Jendela absen MASUK untuk sebuah shift pada tanggal tertentu, dalam
-     * bentuk objek Carbon lengkap (tanggal + jam), siap dibandingkan
-     * dengan waktu sekarang.
-     */
     public static function checkInWindow(?string $shiftName, string $date): array
     {
         $shift = self::definition($shiftName);
@@ -115,11 +151,16 @@ class ShiftSchedule
         ];
     }
 
-    /**
-     * Jendela absen PULANG untuk shift yang absen masuknya tercatat pada
-     * $attendanceDate. Kalau shiftnya melewati tengah malam (mis. Malam),
-     * jendela pulangnya otomatis jatuh pada tanggal BERIKUTNYA.
-     */
+    public static function checkInWindowForEmployee(Employee $employee, string $date): array
+    {
+        $shift = self::definitionForEmployee($employee, $date);
+
+        return [
+            'start' => Carbon::parse("{$date} {$shift['check_in']['start']}"),
+            'end' => Carbon::parse("{$date} {$shift['check_in']['end']}"),
+        ];
+    }
+
     public static function checkOutWindow(?string $shiftName, string $attendanceDate): array
     {
         $shift = self::definition($shiftName);
@@ -134,12 +175,30 @@ class ShiftSchedule
         ];
     }
 
-    /**
-     * Batas jam "terlambat" untuk shift, pada tanggal absen masuk tertentu.
-     */
+    public static function checkOutWindowForEmployee(Employee $employee, string $attendanceDate): array
+    {
+        $shift = self::definitionForEmployee($employee, $attendanceDate);
+
+        $endDate = $shift['overnight']
+            ? Carbon::parse($attendanceDate)->addDay()->toDateString()
+            : $attendanceDate;
+
+        return [
+            'start' => Carbon::parse("{$endDate} {$shift['check_out']['start']}"),
+            'end' => Carbon::parse("{$endDate} {$shift['check_out']['end']}"),
+        ];
+    }
+
     public static function lateAfter(?string $shiftName, string $date): Carbon
     {
         $shift = self::definition($shiftName);
+
+        return Carbon::parse("{$date} {$shift['late_after']}");
+    }
+
+    public static function lateAfterForEmployee(Employee $employee, string $date): Carbon
+    {
+        $shift = self::definitionForEmployee($employee, $date);
 
         return Carbon::parse("{$date} {$shift['late_after']}");
     }

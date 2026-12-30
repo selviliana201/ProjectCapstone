@@ -38,7 +38,7 @@ const successMessage = computed(() => page.props.flash?.success)
             <a
                 :href="route('admin.settings.edit')"
                 class="text-sm text-emerald-600 hover:text-emerald-800 font-medium whitespace-nowrap">
-                Jam Kerja, Notifikasi & Password &rarr;
+                Toleransi Absensi, Notifikasi &amp; Password &rarr;
             </a>
 
         </div>

@@ -618,11 +618,11 @@ const submitForm = () => {
                     <div>
 
                         <h2 class="text-xl font-bold text-slate-800">
-                            Pengaturan Shift
+                            Shift Default
                         </h2>
 
                         <p class="text-sm text-slate-500">
-                            Tentukan shift kerja pegawai
+                            Shift cadangan bila jadwal harian pegawai belum ditetapkan di menu Jadwal Shift
                         </p>
 
                     </div>
@@ -633,7 +633,7 @@ const submitForm = () => {
                 <div>
 
                     <label class="block text-sm font-medium text-slate-700 mb-2">
-                        Shift Kerja
+                        Shift Default Pegawai
                     </label>
 
                     <select

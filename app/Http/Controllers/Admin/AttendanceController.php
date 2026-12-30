@@ -49,6 +49,7 @@ class AttendanceController extends Controller
                     'hadir' => 'Hadir',
                     'terlambat' => 'Terlambat',
                     'alternatif' => 'Alternatif',
+                    'cuti' => 'Cuti',
                     default => 'Tidak Hadir',
                 },
             ];

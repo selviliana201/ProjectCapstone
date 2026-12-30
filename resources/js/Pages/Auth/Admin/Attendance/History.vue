@@ -37,8 +37,14 @@ const statusClass = (status) => {
         case 'Hadir':
             return 'bg-green-100 text-green-700'
 
+        case 'Alternatif':
+            return 'bg-blue-100 text-blue-700'
+
         case 'Terlambat':
             return 'bg-yellow-100 text-yellow-700'
+
+        case 'Cuti':
+            return 'bg-sky-100 text-sky-700'
 
         case 'Tidak Hadir':
             return 'bg-red-100 text-red-700'

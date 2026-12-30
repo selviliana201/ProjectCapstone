@@ -1,5 +1,5 @@
 <script setup>
-import { Head, useForm, usePage } from '@inertiajs/vue3'
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { computed } from 'vue'
 
@@ -11,20 +11,12 @@ const props = defineProps({
 const page = usePage()
 const flashSuccess = computed(() => page.props.flash?.success)
 
-// ================= JAM KERJA =================
+// ================= TOLERANSI & KEBIJAKAN SHIFT =================
 const jamKerjaForm = useForm({
-    work_start_pagi: props.jamKerja.workStartPagi,
-    work_end_pagi: props.jamKerja.workEndPagi,
-    
-    work_start_siang: props.jamKerja.workStartSiang,
-    work_end_siang: props.jamKerja.workEndSiang,
-    
-    work_start_malam: props.jamKerja.workStartMalam,
-    work_end_malam: props.jamKerja.workEndMalam,
-    
     late_tolerance: props.jamKerja.lateTolerance,
     check_in_window_minutes: props.jamKerja.checkInWindowMinutes,
     check_out_window_minutes: props.jamKerja.checkOutWindowMinutes,
+    shift_request_min_days_before: props.jamKerja.shiftRequestMinDaysBefore ?? 1,
 })
 
 const saveJamKerja = () => {
@@ -69,7 +61,7 @@ const savePassword = () => {
                         Pengaturan Umum
                     </h1>
                     <p class="text-sm text-slate-500 mt-1">
-                        Kelola jam kerja, notifikasi, dan keamanan akun admin.
+                        Kelola toleransi absensi, kebijakan pertukaran shift, notifikasi, dan keamanan akun admin.
                     </p>
                 </div>
 
@@ -87,105 +79,31 @@ const savePassword = () => {
                 {{ flashSuccess }}
             </div>
 
-            <!-- ===================== JAM KERJA ===================== -->
+            <!-- ===================== TOLERANSI & KEBIJAKAN SHIFT ===================== -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
 
-                <h2 class="text-lg font-semibold text-slate-800 mb-1">
-                    Jam Kerja & Toleransi Keterlambatan
-                </h2>
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-800">
+                            Toleransi Absensi &amp; Kebijakan Shift
+                        </h2>
+                        <p class="text-sm text-slate-500 mt-0.5">
+                            Mengatur batas keterlambatan, jendela absen, dan batas waktu pengajuan tukar shift.
+                        </p>
+                    </div>
+                    <Link
+                        :href="route('admin.shifts.index')"
+                        class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 whitespace-nowrap"
+                    >
+                        Atur Jam Masuk/Pulang di Master Shift &rarr;
+                    </Link>
+                </div>
 
-                <p class="text-sm text-slate-500 mb-5">
-                    Menentukan status "Terlambat" saat pencatatan kehadiran pegawai.
-                </p>
+                <div class="mb-5 rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-xs text-emerald-800">
+                    Jam masuk dan jam pulang masing-masing shift (Pagi, Siang, Malam, atau shift tambahan) dikelola terpusat pada menu <strong>Shift &amp; Cuti &rarr; Master Shift</strong> agar tidak terjadi duplikasi pengaturan.
+                </div>
 
                 <form @submit.prevent="saveJamKerja" class="space-y-4">
-
-                    <!-- SHIFT PAGI -->
-                    <div class="p-4 border border-slate-100 rounded-xl bg-slate-50/50 mb-4">
-                        <h3 class="font-medium text-slate-700 mb-3 text-sm">Shift Pagi</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Masuk</label>
-                                <input
-                                    v-model="jamKerjaForm.work_start_pagi"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_start_pagi" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_start_pagi }}
-                                </p>
-                            </div>
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Pulang</label>
-                                <input
-                                    v-model="jamKerjaForm.work_end_pagi"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_end_pagi" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_end_pagi }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- SHIFT SIANG -->
-                    <div class="p-4 border border-slate-100 rounded-xl bg-slate-50/50 mb-4">
-                        <h3 class="font-medium text-slate-700 mb-3 text-sm">Shift Siang</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Masuk</label>
-                                <input
-                                    v-model="jamKerjaForm.work_start_siang"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_start_siang" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_start_siang }}
-                                </p>
-                            </div>
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Pulang</label>
-                                <input
-                                    v-model="jamKerjaForm.work_end_siang"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_end_siang" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_end_siang }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- SHIFT MALAM -->
-                    <div class="p-4 border border-slate-100 rounded-xl bg-slate-50/50 mb-4">
-                        <h3 class="font-medium text-slate-700 mb-3 text-sm">Shift Malam</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Masuk</label>
-                                <input
-                                    v-model="jamKerjaForm.work_start_malam"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_start_malam" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_start_malam }}
-                                </p>
-                            </div>
-                            <div>
-                                <label class="text-sm font-medium text-slate-600">Jam Pulang</label>
-                                <input
-                                    v-model="jamKerjaForm.work_end_malam"
-                                    type="time"
-                                    class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                                />
-                                <p v-if="jamKerjaForm.errors.work_end_malam" class="mt-1 text-sm text-red-600">
-                                    {{ jamKerjaForm.errors.work_end_malam }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 
@@ -236,12 +154,27 @@ const savePassword = () => {
 
                     </div>
 
+                    <div class="pt-2">
+                        <label class="text-sm font-medium text-slate-600">Batas Waktu Pengajuan Pertukaran Shift (H-N hari)</label>
+                        <input
+                            v-model="jamKerjaForm.shift_request_min_days_before"
+                            type="number"
+                            min="0"
+                            max="30"
+                            class="mt-1.5 w-full md:w-1/3 rounded-xl border border-slate-300 px-4 py-2.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                        <p class="mt-1 text-xs text-slate-400">Minimal hari sebelum tanggal shift untuk mengajukan pertukaran shift (contoh: 1 = minimal H-1, 0 = boleh hari H).</p>
+                        <p v-if="jamKerjaForm.errors.shift_request_min_days_before" class="mt-1 text-sm text-red-600">
+                            {{ jamKerjaForm.errors.shift_request_min_days_before }}
+                        </p>
+                    </div>
+
                     <div class="flex justify-end pt-2">
                         <button
                             type="submit"
                             :disabled="jamKerjaForm.processing"
                             class="px-6 py-2.5 bg-emerald-600 text-white rounded-xl font-medium hover:bg-emerald-700 transition disabled:opacity-50">
-                            {{ jamKerjaForm.processing ? 'Menyimpan...' : 'Simpan Jam Kerja' }}
+                            {{ jamKerjaForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan' }}
                         </button>
                     </div>
 
@@ -257,14 +190,14 @@ const savePassword = () => {
                 </h2>
 
                 <p class="text-sm text-slate-500 mb-5">
-                    Atur notifikasi terkait pengajuan absensi alternatif.
+                    Atur notifikasi untuk pengajuan absensi alternatif, pertukaran shift, dan cuti pegawai.
                 </p>
 
                 <form @submit.prevent="saveNotifikasi" class="space-y-4">
 
                     <label class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3.5 cursor-pointer">
                         <span class="text-sm text-slate-700">
-                            Beri tahu admin saat ada pengajuan absensi alternatif baru
+                            Beri tahu admin saat ada pengajuan baru (absensi alternatif, tukar shift, atau cuti)
                         </span>
                         <input
                             v-model="notifikasiForm.notify_admin_new_request"
